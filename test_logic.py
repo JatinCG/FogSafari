@@ -25,6 +25,12 @@ class ConnectionTest(unittest.TestCase):
     def test_missed(self):
         self.assertEqual(self.status("2026-12-18T11:45:00+05:30"), "MISSED")
 
+    def test_second_train_ends_here(self):
+        ends = [{"stationCode": "NDLS", "isHalt": True,
+                 "scheduledArrival": "2026-12-18T11:00:00+05:30"}]
+        with self.assertRaisesRegex(ValueError, "ends its journey"):
+            check_connection(leg1(None), ends, "NDLS")
+
     def test_wrong_station(self):
         with self.assertRaises(ValueError):
             check_connection(leg1(None), LEG2, "CNB")

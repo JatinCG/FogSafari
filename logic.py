@@ -17,8 +17,12 @@ def check_connection(route1, route2, station, transfer_min=20):
 
     arrive = first.get("actualArrival") or first.get("scheduledArrival")
     depart = second.get("actualDeparture") or second.get("scheduledDeparture")
-    if not arrive or not depart:
-        raise ValueError(f"No arrival or departure time at {station}")
+    if not arrive:
+        raise ValueError(f"Train 1 starts at {station}, so it has no arrival there. "
+                         "Pick a first train that arrives at this station.")
+    if not depart:
+        raise ValueError(f"Train 2 ends its journey at {station}, so nothing leaves from there. "
+                         "Pick a second train that departs from this station.")
 
     spare = int((datetime.fromisoformat(depart)
                  - datetime.fromisoformat(arrive)).total_seconds() // 60)
