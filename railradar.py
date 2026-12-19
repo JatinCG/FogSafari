@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-CACHE = Path("cache")
+CACHE = Path(os.environ.get("CACHE_DIR", "cache"))
 
 
 def get(path, max_age=600):
