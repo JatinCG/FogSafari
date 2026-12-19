@@ -96,7 +96,12 @@ function show(r) {
     ${items ? `<ul>${items}</ul>` : ""}
     <label for="msg">Message for your family</label>
     <textarea id="msg" readonly>${r.message}</textarea>
-    <button class="ghost" id="copy">Copy message</button>`;
+    <button class="ghost" id="copy">Copy message</button>
+    ${r.canAlert ? `<hr><label for="em">Get an email if this changes</label>
+      <input id="em" type="email" placeholder="you@example.com" autocomplete="email">
+      <button class="ghost" id="save" style="margin-top:8px">Email me alerts</button>
+      <p class="hint" id="saveMsg">AWS will send one confirmation email. Open it to start alerts.</p>` : ""}`;
+  if (r.canAlert) $("save").onclick = saveAlerts;
   $("copy").onclick = () => { navigator.clipboard.writeText($("msg").value); $("copy").textContent = "Copied"; };
 }
 function runDemo() {
@@ -108,18 +113,31 @@ function runDemo() {
   show({status, spare, simulated:true, p1:"14", p2:"3", tips:extra(status, delay),
         message:`Fog update: my first train is ${delay} minutes late, so ${word}. I will message again when I know more.`});
 }
+let lastQuery = null;
+async function saveAlerts() {
+  const email = $("em").value.trim();
+  if (!email) { $("saveMsg").textContent = "Enter your email first."; return; }
+  $("saveMsg").textContent = "Saving...";
+  try {
+    const res = await fetch(`${API_URL}/trips`, {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({...lastQuery, email})});
+    const d = await res.json();
+    $("saveMsg").textContent = res.ok ? d.message : (d.error || "Could not save.");
+  } catch (err) { $("saveMsg").textContent = "Could not reach the server."; }
+}
 async function runLive(e) {
   e.preventDefault();
   if (!API_URL) { $("result").innerHTML = '<p class="error">Live mode is not connected yet. Use Demo for now.</p>'; return; }
   $("result").textContent = "Checking...";
   const q = new URLSearchParams({train1:$("t1").value.trim(), date1:$("d1").value, train2:$("t2").value.trim(),
                                   date2:$("d2").value, station:$("st").value.trim(), transfer:$("tr").value});
+  lastQuery = Object.fromEntries(q);
   try {
     const res = await fetch(`${API_URL}/check?${q}`);
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || "Something went wrong.");
     const late = Math.max(0, d.delay1 || 0);
-    show({status:d.status, spare:d.spare_minutes, estimate:d.estimate, p1:d.platform1, p2:d.platform2,
+    show({canAlert:true, status:d.status, spare:d.spare_minutes, estimate:d.estimate, p1:d.platform1, p2:d.platform2,
           updated:d.updated, tips:extra(d.status, late),
           message:`Fog update: my connection at ${d.station} looks ${d.status.toLowerCase()} with ${d.spare_minutes} minutes to change. I will message again when I know more.`});
   } catch (err) {

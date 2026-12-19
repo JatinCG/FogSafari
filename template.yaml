@@ -1,0 +1,83 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: FogSafar - connection checker and fog alerts for Indian train changes
+
+Parameters:
+  RailKey:
+    Type: String
+    NoEcho: true
+    Description: RailRadar API key
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        RAIL_KEY: !Ref RailKey
+        CACHE_DIR: /tmp/cache
+        TABLE: !Ref TripsTable
+        TOPIC_ARN: !Ref AlertTopic
+
+Resources:
+  TripsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: tripId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: tripId
+          KeyType: HASH
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type]
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: lambda_function.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
+        - Statement:
+            - Effect: Allow
+              Action: sns:Subscribe
+              Resource: !Ref AlertTopic
+      Events:
+        Check:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /check, Method: GET}
+        SaveTrip:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /trips, Method: POST}
+
+  MonitorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: monitor.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt AlertTopic.TopicName
+      Events:
+        Every3Hours:
+          Type: Schedule
+          Properties:
+            Schedule: rate(3 hours)
+
+Outputs:
+  ApiUrl:
+    Description: Paste this into API_URL in web/index.html
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
