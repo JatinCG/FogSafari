@@ -72,10 +72,10 @@ Resources:
         - SNSPublishMessagePolicy:
             TopicName: !GetAtt AlertTopic.TopicName
       Events:
-        Every3Hours:
+        EveryHalfHour:
           Type: Schedule
           Properties:
-            Schedule: rate(3 hours)
+            Schedule: rate(30 minutes)
 
 Outputs:
   ApiUrl:

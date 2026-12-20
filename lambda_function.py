@@ -4,6 +4,7 @@ POST /trips  {train1,date1,train2,date2,station,transfer,email} -> save trip, su
 import json
 import os
 import uuid
+from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 
 from logic import check_connection, find_stop
@@ -23,6 +24,16 @@ def reply(code, body):
     return {"statusCode": code, "headers": HEADERS, "body": json.dumps(body)}
 
 
+def data_age_minutes(*stamps):
+    ages = []
+    for stamp in stamps:
+        try:
+            ages.append(int((datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds() // 60))
+        except (TypeError, ValueError):
+            pass
+    return max(ages) if ages else None
+
+
 def compute(q):
     """Run one connection check. q holds the request fields. Raises CheckError."""
     missing = [k for k in FIELDS if not q.get(k)]
@@ -37,8 +48,14 @@ def compute(q):
     except ValueError as error:
         raise CheckError(400, str(error))
     except HTTPError as error:
-        raise CheckError(404 if error.code in (404, 422) else 502,
-                         "Train or date not found. Check the number and the date it leaves its first station.")
+        if error.code in (404, 422):
+            raise CheckError(404, "Train or date not found. Check the number and that the train runs on "
+                                  "the date it leaves its first station.")
+        if error.code in (401, 403):
+            raise CheckError(502, "The train data service rejected our access key.")
+        if error.code == 429:
+            raise CheckError(503, "The train data service limit has been reached. Try again later.")
+        raise CheckError(502, f"The train data service returned an error ({error.code}).")
     except URLError:
         raise CheckError(502, "Train service is not reachable right now.")
 
@@ -47,6 +64,8 @@ def compute(q):
                   platform1=stop1.get("platform"),
                   platform2=find_stop(second["route"], station).get("platform"),
                   updated=first.get("lastUpdatedAt"))
+    age = data_age_minutes(first.get("lastUpdatedAt"), second.get("lastUpdatedAt"))
+    result.update(data_age_min=age, stale=age is not None and age > 60)
     return result
 
 

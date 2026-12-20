@@ -31,6 +31,17 @@ class ConnectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ends its journey"):
             check_connection(leg1(None), ends, "NDLS")
 
+    def test_unknown_platform_adds_cushion(self):
+        known = [{"stationCode": "NDLS", "isHalt": True, "platform": "14",
+                  "actualArrival": "2026-12-18T10:50:00+05:30"}]
+        second = [{"stationCode": "NDLS", "isHalt": True, "platform": "2",
+                   "scheduledDeparture": "2026-12-18T11:30:00+05:30"}]
+        self.assertEqual(check_connection(known, second, "NDLS")["status"], "SAFE")   # 40 min, needs 35
+        unknown = [{"stationCode": "NDLS", "isHalt": True,
+                    "actualArrival": "2026-12-18T10:50:00+05:30"}]
+        r = check_connection(unknown, second, "NDLS")                                # needs 45
+        self.assertEqual((r["status"], r["cushion"]), ("RISKY", 10))
+
     def test_wrong_station(self):
         with self.assertRaises(ValueError):
             check_connection(leg1(None), LEG2, "CNB")
